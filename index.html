@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fisch Market Tracker</title>
+<meta name="claude:search" content="Dark purple dashboard that tracks Fisch (Roblox) item values over time. Browse a ranked list of boats, skins and bobbers, open an item to see price history and wanting-versus-offering charts, and read separate value and demand projections for the next 7 days, each with a confidence percentage. Looks like a trading dashboard.">
+<style>
+:root{--bg:#09050f;--panel:#110a1c;--line:#2b1d45;--text:#fff;--acc:#b388ff;--up:#3ddc97;--down:#ff6b7f;--btn:#5b2f91;--btn-h:#6e3cae;--btn-on:#8650cc;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:0}h2{font-size:1rem;margin:0 0 10px}
+.sub{font-size:.85rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card b{display:block;font-size:1.35rem}.card span{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+.card small{display:block;font-size:.75rem}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+input,select,button{color:var(--text);border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit}
+button,select{background:var(--btn);cursor:pointer}button:hover,select:hover{background:var(--btn-h)}button.on{background:var(--btn-on)}
+input{flex:1;min-width:160px;background:var(--panel);border-color:var(--btn)}input::placeholder{color:#fff;opacity:.6}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;user-select:none;background:var(--btn)}th:hover{background:var(--btn-h)}
+th:nth-child(2),td:nth-child(2){text-align:left}tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer}tbody tr:hover{background:rgba(110,60,174,.4)}
+.pill{font-size:.7rem;border:1px solid var(--btn-on);border-radius:99px;padding:1px 7px;margin-left:6px}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--text)}
+.sig small{display:block;font-size:.68rem;color:var(--text)}
+.back{margin-bottom:10px}
+.head{display:flex;gap:18px;align-items:center;margin-bottom:4px}
+.art{width:132px;height:132px;flex:none;border-radius:12px;background:var(--panel);border:1px solid var(--btn);overflow:hidden;display:grid;place-items:center}
+.art img{width:100%;height:100%;object-fit:contain}.art.ph{background:var(--btn);font-size:3rem;font-weight:700}
+@media(max-width:600px){.art{width:88px;height:88px}.head h1{font-size:1.25rem}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}
+.ch{height:280px;position:relative}
+.why{margin:6px 0 0;padding-left:18px;font-size:.85rem}
+.note{font-size:.78rem;margin-top:18px}
+::view-transition-group(item){animation-duration:.5s;animation-timing-function:cubic-bezier(.2,.8,.2,1);background:var(--panel);border-radius:10px;overflow:clip}
+::view-transition-old(item),::view-transition-new(item){width:100%;height:100%;object-fit:none;object-position:top left}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.25s}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+</style></head><body><div class="wrap">
+<header><h1>🎣 Fisch Market Tracker</h1><div class="sub" id="meta">Loading…</div></header>
+<main id="app"></main>
+<p class="note">Unofficial fan project. Values and trade data come from game.guide’s public pages. Projections look 7 days ahead. Confidence is not a probability. It rises with more days of history, agreement between indicators, and a clean trend, and it is scaled by how often the model’s past calls were right. Until enough history exists to measure that track record, confidence is capped at 25%.</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const DEMO=null;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null?'–':n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':String(Math.round(n));
+const pct=n=>n==null?'–':(n>0?'+':'')+n.toFixed(1)+'%',cls=n=>n==null||n==0?'flat':n>0?'up':'down';
+const H=7,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),nn=a=>a.filter(v=>v!=null&&isFinite(v)),ratio=p=>p.want&&p.have?p.want/p.have:null;
+let ITEMS=[],DATES=[],SK={value:{hit:0,total:0},demand:{hit:0,total:0}},sort={k:'market',d:-1},charts=[];
+
+async function load(){
+  if(DEMO)return DEMO;
+  const idx=await (await fetch('data/index.json')).json(),days={};
+  await Promise.all(idx.dates.map(async d=>{
+    const [l,i]=await Promise.all(['list','items'].map(f=>fetch(`data/${d}/${f}.json`).then(r=>r.json())));
+    days[d]={rows:l.rows,items:i.items};}));
+  return{dates:idx.dates,days};
+}
+function build(D){
+  const m={};
+  for(const d of D.dates){const{rows,items}=D.days[d];
+    rows.forEach(r=>{const it=items[r.slug]||{};
+      (m[r.slug]??={slug:r.slug,name:r.name,category:r.category,pts:[]}).pts.push({d,
+        market:it.market??r.market_low,trueval:it.trueval??r.trueval,want:r.want,have:r.have,
+        buyers:it.buyers_in_listings,sellers:it.sellers_in_listings,trades:it.trades_week??r.trades_week,wk:r.market_week_change_pct,img:r.image});});}
+  return Object.values(m).map(x=>{x.last=x.pts[x.pts.length-1];x.img=[...x.pts].reverse().map(p=>p.img).find(Boolean)||null;return x});
+}
+/* ---- projection model ---- */
+function lin(a){a=nn(a);const n=a.length;if(n<3)return null;const mx=(n-1)/2,my=a.reduce((s,v)=>s+v,0)/n;let sxy=0,sxx=0,syy=0;
+  a.forEach((y,i)=>{sxy+=(i-mx)*(y-my);sxx+=(i-mx)**2;syy+=(y-my)**2});return{rel:my?sxy/sxx/my:0,r2:syy?sxy*sxy/(sxx*syy):0}}
+function blend(c,th){
+  c=c.filter(x=>x.v!=null&&isFinite(x.v));if(!c.length)return null;
+  const W=c.reduce((s,x)=>s+x.w,0),exp=c.reduce((s,x)=>s+x.w*x.v,0)/W,dir=exp>=th?'up':exp<=-th?'down':'flat';
+  const agree=c.filter(x=>dir=='flat'?Math.abs(x.v)<th:Math.sign(x.v)==(dir=='up'?1:-1)).reduce((s,x)=>s+x.w,0)/W;
+  return{exp,dir,agree,c,th};
+}
+function raw(p){
+  const L=p[p.length-1],w=p.slice(-14),r=ratio(L);
+  const tr=lin(w.map(i=>i.market)),rt=lin(w.map(ratio)),wt=lin(w.map(i=>i.want)),tt=lin(w.map(i=>i.trades));
+  const gap=L.market&&L.trueval?(L.market-L.trueval)/L.trueval*100:null,E=l=>l&&l.rel*H*100;
+  const val=blend([{w:.45,v:E(tr),t:'Market trend over recent snapshots'},{w:.25,v:L.wk,t:`Game-reported weekly change (${pct(L.wk)})`},
+    {w:.15,v:r!=null?clamp((r-1)*10,-10,10):null,t:`Want/offer ratio is ${r&&r.toFixed(2)}×`},{w:.15,v:gap!=null?clamp(gap*.3,-10,10):null,t:`Market is ${pct(gap)} vs TrueVal`}],2);
+  const dem=blend([{w:.35,v:E(rt),t:'Want/offer ratio trend'},{w:.25,v:E(wt),t:'Number of traders wanting it is trending'},
+    {w:.2,v:E(tt),t:'Weekly trade volume is trending'},{w:.2,v:r!=null?clamp((r-1)*15,-15,15):null,t:`Want/offer ratio is ${r&&r.toFixed(2)}×`}],3);
+  return{val,dem,r2v:tr&&tr.r2,r2d:rt&&rt.r2};
+}
+function backtest(items){
+  const S={value:{hit:0,total:0},demand:{hit:0,total:0}};
+  for(const x of items){const p=x.pts,n=p.length,step=n>60?3:1;
+    for(let t=4;t+H<n;t+=step){const a=raw(p.slice(0,t+1)),m0=p[t].market,m1=p[t+H].market,r0=ratio(p[t]),r1=ratio(p[t+H]);
+      if(a.val&&a.val.dir!='flat'&&m0&&m1&&Math.abs(m1-m0)/m0>.01){S.value.total++;if((m1>m0)==(a.val.dir=='up'))S.value.hit++}
+      if(a.dem&&a.dem.dir!='flat'&&r0&&r1&&Math.abs(r1-r0)/r0>.03){S.demand.total++;if((r1>r0)==(a.dem.dir=='up'))S.demand.hit++}}}
+  return S;
+}
+function project(x){
+  const a=raw(x.pts),n=x.pts.length;
+  const mk=(b,key,r2)=>{if(!b)return{dir:'flat',exp:0,conf:0,why:[]};const s=SK[key],q=.6*b.agree+.4*(r2||0),suff=Math.min(1,n/21),has=s.total>=30,skill=has?clamp((s.hit/s.total-.5)/.2,0,1):1;
+    return{dir:b.dir,exp:b.exp,why:b.c.filter(c=>Math.abs(c.v)>=b.th/2).sort((p,q)=>Math.abs(q.w*q.v)-Math.abs(p.w*p.v)).map(c=>`${c.t}: ${c.v>0?'points up':'points down'}`),
+      conf:Math.round(Math.min(95,has?100*suff*q*skill:Math.min(25,100*suff*q)))}};
+  return{val:mk(a.val,'value',a.r2v),dem:mk(a.dem,'demand',a.r2d)};
+}
+const SITE='https://www.game.guide';
+const artHtml=x=>x.img?`<div class="art"><img alt="${esc(x.name)}" data-small="${esc(SITE+x.img)}" src="${esc(SITE+x.img.replace(/^\/images\/_w\/\d+\/(images\/)/,'/$1').replace(/\.webp$/,''))}"></div>`:`<div class="art ph">${esc((x.name||'?')[0])}</div>`;
+const word={val:{up:'▲ Rising',down:'▼ Falling',flat:'▬ Flat'},dem:{up:'▲ Rising',down:'▼ Falling',flat:'▬ Steady'}};
+const track=k=>{const s=SK[k];return s.total>=30?`${Math.round(100*s.hit/s.total)}% of ${s.total} past ${k} calls were right`:`not enough history yet to measure past ${k} calls`};
+const pcell=(p,k)=>`<td class="sig ${p.dir}">${word[k][p.dir]} ${pct(p.exp)}<small>${p.conf}% confidence</small></td>`;
+
+function home(){
+  killCharts();
+  const cats=[...new Set(ITEMS.map(i=>i.category))].filter(Boolean).sort();
+  $('#app').innerHTML=`<div class="cards">
+    <div class="card"><b>${ITEMS.length}</b><span>Items tracked</span></div>
+    <div class="card"><b>${DATES.length}</b><span>Days of history</span></div>
+    <div class="card"><b class="up">${ITEMS.filter(i=>i.proj.val.dir=='up').length}</b><span>Value rising</span></div>
+    <div class="card"><b class="down">${ITEMS.filter(i=>i.proj.val.dir=='down').length}</b><span>Value falling</span></div></div>
+    <div class="sub" style="margin-bottom:8px">Model track record: ${track('value')}; ${track('demand')}.</div>
+    <div class="bar"><input id="q" placeholder="Search items…"><select id="cat"><option value="">All categories</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div>
+    <div class="tbl"><table><thead><tr><th data-k="rank">#</th><th data-k="name">Item</th><th data-k="market">Market</th><th data-k="wk">Week</th><th data-k="trueval">TrueVal</th><th data-k="gap">vs TrueVal</th><th data-k="ratio">Want / Offer</th><th data-k="vexp">Value · 7 days</th><th data-k="dexp">Demand · 7 days</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  $('#q').oninput=$('#cat').onchange=rows;
+  document.querySelectorAll('th').forEach(h=>h.onclick=()=>{const k=h.dataset.k;sort={k,d:sort.k==k?-sort.d:(k=='name'?1:-1)};rows()});
+  rows();
+}
+const val=(x,k)=>{const L=x.last;return k=='name'?x.name:k=='market'?L.market:k=='wk'?L.wk:k=='trueval'?L.trueval:
+  k=='gap'?(L.market&&L.trueval?(L.market-L.trueval)/L.trueval:null):k=='ratio'?ratio(L):k=='vexp'?x.proj.val.exp:k=='dexp'?x.proj.dem.exp:L.market};
+function rows(){
+  const q=$('#q').value.toLowerCase(),c=$('#cat').value;
+  const a=ITEMS.filter(i=>(!c||i.category==c)&&i.name.toLowerCase().includes(q));
+  const rk=new Map([...ITEMS].sort((x,y)=>(y.last.market||0)-(x.last.market||0)).map((x,i)=>[x.slug,i+1])),k=sort.k;
+  a.sort((x,y)=>{const A=k=='rank'?rk.get(x.slug):val(x,k),B=k=='rank'?rk.get(y.slug):val(y,k);
+    if(A==null&&B==null)return 0;if(A==null)return 1;if(B==null)return -1;return(A>B?1:A<B?-1:0)*(k=='rank'?1:sort.d)});
+  $('#rows').innerHTML=a.map(x=>{const L=x.last,g=val(x,'gap'),r=ratio(L);
+    return`<tr data-s="${x.slug}" onclick="openItem('${x.slug}',this)"><td>${rk.get(x.slug)}</td><td>${esc(x.name)}<span class="pill">${esc(x.category)}</span></td>
+    <td>${fmt(L.market)}</td><td class="${cls(L.wk)}">${pct(L.wk)}</td><td>${fmt(L.trueval)}</td><td class="${cls(g)}">${g==null?'–':pct(g*100)}</td>
+    <td>${r==null?'–':r.toFixed(2)+'×'}</td>${pcell(x.proj.val,'val')}${pcell(x.proj.dem,'dem')}</tr>`}).join('')||'<tr><td colspan="9">No items match.</td></tr>';
+}
+function killCharts(){charts.forEach(c=>c.destroy());charts=[]}
+function detail(x){
+  killCharts();const L=x.last,P=x.proj,g=L.market&&L.trueval?(L.market-L.trueval)/L.trueval*100:null,tile=(p,k,t)=>`<div class="card"><b class="${p.dir}">${word[k][p.dir]} ${pct(p.exp)}</b><span>${t}</span><small>${p.conf}% confidence</small></div>`;
+  $('#app').innerHTML=`<div id="dwrap" style="view-transition-name:item"><button class="back" onclick="location.hash=''">← All items</button>
+  <div class="head">${artHtml(x)}<div><h1>${esc(x.name)}<span class="pill">${esc(x.category)}</span></h1><div class="sub">${x.pts.length} snapshot${x.pts.length>1?'s':''} · latest ${L.d}</div></div></div>
+  <div class="cards">
+   <div class="card"><b>${fmt(L.market)}</b><span>Market</span></div>
+   <div class="card"><b>${fmt(L.trueval)}</b><span>TrueVal</span></div>
+   <div class="card"><b class="${cls(g)}">${g==null?'–':pct(g)}</b><span>Market vs TrueVal</span></div>
+   <div class="card"><b class="${cls(L.wk)}">${pct(L.wk)}</b><span>Week change</span></div>
+   <div class="card"><b>${fmt(L.trades)}</b><span>Trades this week</span></div>
+   ${tile(P.val,'val','Value · next 7 days')}${tile(P.dem,'dem','Demand · next 7 days')}</div>
+  <div class="grid2"><div class="panel"><h2>Why the value projection</h2><ul class="why">${P.val.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>No strong signals right now.</li>'}</ul><div class="sub" style="margin-top:8px">Track record: ${track('value')}.</div></div>
+  <div class="panel"><h2>Why the demand projection</h2><ul class="why">${P.dem.why.map(w=>`<li>${esc(w)}</li>`).join('')||'<li>No strong signals right now.</li>'}</ul><div class="sub" style="margin-top:8px">Track record: ${track('demand')}.</div></div></div>
+  <div class="bar" style="margin-top:14px" id="rng">${[7,30,0].map(n=>`<button data-n="${n}">${n?n+' days':'All'}</button>`).join('')}</div>
+  <div class="grid2"><div class="panel"><h2>Price history and projection</h2><div class="ch"><canvas id="c1"></canvas></div></div>
+  <div class="panel"><h2>Wanting vs offering <select id="src" style="float:right"><option value="w">Trader lists</option><option value="b">Open listings</option></select></h2><div class="ch"><canvas id="c2"></canvas></div></div></div></div>`;
+  const im=document.querySelector('.art img');if(im)im.onerror=()=>{im.onerror=()=>im.parentNode.outerHTML=`<div class="art ph">${esc(x.name[0])}</div>`;im.src=im.dataset.small};
+  let range=0;const draw=()=>{killCharts();const p=range?x.pts.slice(-range):x.pts,lab=p.map(i=>i.d.slice(5));
+    const css=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+    const base={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{color:'#fff'}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.y)}`}}},
+      scales:{x:{ticks:{color:'#fff',maxTicksLimit:8},grid:{color:css('--line')}},y:{ticks:{color:'#fff',callback:fmt},grid:{color:css('--line')}}}};
+    const ds=(l,k,c,dash,pad)=>({label:l,data:p.map(i=>i[k]).concat(pad?[null]:[]),borderColor:css(c),backgroundColor:css(c),borderDash:dash||[],tension:.25,pointRadius:p.length>40?0:3,spanGaps:true});
+    const pm=L.market?L.market*(1+P.val.exp/100):null,n=p.length;
+    const pr={label:'Projected (7d)',data:[...Array(n-1).fill(null),L.market,pm],borderColor:css('--acc'),backgroundColor:css('--acc'),borderDash:[3,5],pointRadius:4,spanGaps:true};
+    charts.push(new Chart($('#c1'),{type:'line',data:{labels:[...lab,'+7d'],datasets:[ds('Market','market','--acc',null,1),ds('TrueVal','trueval','--text',[6,4],1),pr]},options:base}));
+    const w=$('#src').value=='w';
+    charts.push(new Chart($('#c2'),{type:'line',data:{labels:lab,datasets:w?[ds('Wanting','want','--up'),ds('Offering','have','--down')]:[ds('Buyers','buyers','--up'),ds('Sellers','sellers','--down')]},options:base}));
+    document.querySelectorAll('#rng button').forEach(b=>b.classList.toggle('on',+b.dataset.n==range));};
+  document.querySelectorAll('#rng button').forEach(b=>b.onclick=()=>{range=+b.dataset.n;draw()});$('#src').onchange=draw;draw();
+}
+let lastSlug=null;
+const clearVT=()=>document.querySelectorAll('[style*="view-transition-name"]').forEach(e=>{if(e.id!='dwrap')e.style.viewTransitionName=''});
+function openItem(slug,tr){lastSlug=slug;clearVT();tr.style.viewTransitionName='item';location.hash=slug}
+function route(first){
+  const s=location.hash.slice(1),x=ITEMS.find(i=>i.slug==s);
+  const render=()=>{if(x){detail(x);scrollTo(0,0)}else{home();clearVT();
+    const r=lastSlug&&[...document.querySelectorAll('#rows tr')].find(e=>e.dataset.s==lastSlug);
+    if(r){r.style.viewTransitionName='item';r.scrollIntoView({block:'center'})}else scrollTo(0,0)}};
+  if(first||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches)return render();
+  const vt=document.startViewTransition(render);vt.finished.finally(clearVT);
+}
+load().then(D=>{DATES=D.dates;ITEMS=build(D);SK=backtest(ITEMS);ITEMS.forEach(x=>x.proj=project(x));
+  $('#meta').textContent=`${ITEMS.length} items · ${DATES.length} day${DATES.length>1?'s':''} of history · updated ${DATES[DATES.length-1]}`;
+  addEventListener('hashchange',()=>route());route(true);
+}).catch(e=>{$('#meta').textContent='Could not load data.';$('#app').innerHTML='<p>Data files were not found. Check that the <code>data/</code> folder exists next to this page.</p>';console.error(e)});
+</script></body></html>
