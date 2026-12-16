@@ -56,12 +56,14 @@ def parse_list(html):
             if len(nums) >= 2:
                 want, have = to_number(nums[0]), to_number(nums[1])
         trades = a.select_one(".vl-trades")
+        art = a.select_one(".vl-art img")
         # Badges ("New", "Unstable") are child spans of .vl-sub; the category is its own text.
         badges = [b.get_text(strip=True) for b in sub.find_all("span")] if sub else []
         category = "".join(sub.find_all(string=True, recursive=False)).strip() if sub else None
         lo, hi = to_range(prices.get("hub"))
         rows.append({
             "slug": slug,
+            "image": art.get("src") if art else None,
             "name": name.get_text(strip=True) if name else None,
             "category": category,
             "badges": badges,
