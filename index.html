@@ -158,17 +158,18 @@ function detail(x){
   <div class="grid2"><div class="panel"><h2>Price history and projection</h2><div class="ch"><canvas id="c1"></canvas></div></div>
   <div class="panel"><h2>Wanting vs offering <select id="src" style="float:right"><option value="w">Trader lists</option><option value="b">Open listings</option></select></h2><div class="ch"><canvas id="c2"></canvas></div></div></div></div>`;
   const im=document.querySelector('.art img');if(im)im.onerror=()=>{im.onerror=()=>im.parentNode.outerHTML=`<div class="art ph">${esc(x.name[0])}</div>`;im.src=im.dataset.small};
-  let range=0;const draw=()=>{killCharts();const p=range?x.pts.slice(-range):x.pts,lab=p.map(i=>i.d.slice(5));
+  let range=0;const draw=()=>{killCharts();const p=range?x.pts.slice(-range):x.pts,lab=p.map(i=>i.d.slice(5).replace('-','/'));
     const css=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+    const ttl=s=>({display:true,text:s,color:'#fff',font:{size:14,weight:'bold',style:'italic'},padding:{top:12,bottom:12}});
     const base={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#fff'}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.y)}`}}},
-      scales:{x:{ticks:{color:'#fff',maxTicksLimit:8},grid:{color:css('--line')}},y:{ticks:{color:'#fff',callback:fmt},grid:{color:css('--line')}}}};
+      scales:{x:{title:ttl('Date (mm/dd)'),ticks:{color:'#fff',maxTicksLimit:8,padding:8},grid:{color:css('--line')}},y:{title:ttl('Value'),ticks:{color:'#fff',callback:fmt,padding:8},grid:{color:css('--line')}}}};
     const ds=(l,k,c,dash,pad)=>({label:l,data:p.map(i=>i[k]).concat(pad?[null]:[]),borderColor:css(c),backgroundColor:css(c),borderDash:dash||[],tension:.25,pointRadius:p.length>40?0:3,spanGaps:true});
     const pm=L.market?L.market*(1+P.val.exp/100):null,n=p.length;
     const pr={label:'Projected (7d)',data:[...Array(n-1).fill(null),L.market,pm],borderColor:css('--acc'),backgroundColor:css('--acc'),borderDash:[3,5],pointRadius:4,spanGaps:true};
     charts.push(new Chart($('#c1'),{type:'line',data:{labels:[...lab,'+7d'],datasets:[ds('Market','market','--acc',null,1),ds('TrueVal','trueval','--text',[6,4],1),pr]},options:base}));
     const w=$('#src').value=='w';
-    charts.push(new Chart($('#c2'),{type:'line',data:{labels:lab,datasets:w?[ds('Wanting','want','--up'),ds('Offering','have','--down')]:[ds('Buyers','buyers','--up'),ds('Sellers','sellers','--down')]},options:base}));
+    charts.push(new Chart($('#c2'),{type:'line',data:{labels:lab,datasets:w?[ds('Wanting','want','--up'),ds('Offering','have','--down')]:[ds('Buyers','buyers','--up'),ds('Sellers','sellers','--down')]},options:{...base,scales:{...base.scales,y:{...base.scales.y,title:ttl('Players')}}}}));
     document.querySelectorAll('#rng button').forEach(b=>b.classList.toggle('on',+b.dataset.n==range));};
   document.querySelectorAll('#rng button').forEach(b=>b.onclick=()=>{range=+b.dataset.n;draw()});$('#src').onchange=draw;draw();
 }
