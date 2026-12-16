@@ -13,7 +13,7 @@ def to_number(text):
     m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([KMB]?)", t, flags=re.I)
     if not m:
         return None
-    return float(m.group(1)) * SUFFIX.get(m.group(2).upper(), 1)
+    return round(float(m.group(1)) * SUFFIX.get(m.group(2).upper(), 1), 2)
 
 
 def to_range(text):
@@ -28,6 +28,15 @@ def to_range(text):
     return (nums[0], nums[-1])
 
 
+def week_change(tag):
+    """Signed weekly % change from an element whose title looks like 'Down 11.7% this week'."""
+    for el in ([tag] if tag.get("title") else []) + tag.find_all(title=True):
+        m = re.match(r"(Up|Down)\s+([\d.]+)%", el["title"])
+        if m:
+            return float(m.group(2)) * (1 if m.group(1) == "Up" else -1)
+    return None
+
+
 def parse_list(html):
     """One dict per item row on the value list page."""
     soup = BeautifulSoup(html, "lxml")
@@ -36,7 +45,9 @@ def parse_list(html):
         slug = a["href"].strip("/")
         name = a.select_one(".vl-name-text")
         sub = a.select_one(".vl-sub")
-        prices = {p.get("data-col"): p.get_text(strip=True) for p in a.select(".vl-price")}
+        price_tags = {p.get("data-col"): p for p in a.select(".vl-price")}
+        prices = {k: "".join(t.find_all(string=True, recursive=False)).strip() for k, t in price_tags.items()}
+        market_week = week_change(price_tags["hub"]) if "hub" in price_tags else None
         demand = a.select_one(".vl-demand span")
         dn = a.select_one(".vl-demand-n")
         want = have = None
@@ -57,6 +68,7 @@ def parse_list(html):
             "market_raw": prices.get("hub"),
             "market_low": lo,
             "market_high": hi,
+            "market_week_change_pct": market_week,
             "trueval_raw": prices.get("s"),
             "trueval": to_range(prices.get("s"))[1],
             "proto_raw": prices.get("proto"),
@@ -94,10 +106,12 @@ def parse_item(html):
     m2 = re.search(r"(up|down)\s+(\d+)%", dl.get("Traded this week", ""))
     if m2:
         pct_val = int(m2.group(2)) * (1 if m2.group(1) == "up" else -1)
+    market_week = week_change(soup)
     return {
         "name": h1.get_text(strip=True) if h1 else None,
         "market": to_number(_first(r"Market\s+S\$\s*([\d.,]+[KMB]?)", text)),
         "trueval": to_number(_first(r"TrueVal\s+S\$\s*([\d.,]+[KMB]?)", text)),
+        "market_week_change_pct": market_week,
         "market_trend_text": _first(r"((?:Steady|Rising|Falling|Up|Down)[^·]{0,20}this week)", text),
         "market_sellers_30d": to_number(_first(r"from\s+([\d,]+)\s+different sellers", text)),
         "proto": to_number(dl.get("Proto")),
