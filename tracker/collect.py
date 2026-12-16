@@ -71,7 +71,7 @@ def run(fetch_fn=fetch, allowed=None, sleep_fn=polite_sleep, today=None):
         sleep_fn()
         try:
             parsed = parse_item(get("/" + row["slug"]))
-            if parsed["market"] is None and parsed["trueval"] is None:
+            if parsed["name"] is None and parsed["market"] is None and parsed["demand_level"] is None:
                 failed.append(row["slug"])        # page loaded but nothing parsed -> layout change
                 continue
             items[row["slug"]] = parsed
